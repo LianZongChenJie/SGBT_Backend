@@ -3,3 +3,8 @@
 /sgai-module-bems-api/target
 /sgai-module-bems-biz/target
 /sgai-module-bems-start/target
+
+
+# IntelliJ IDEA
+.idea/
+*.iml
