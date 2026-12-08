@@ -34,24 +34,25 @@ public class MqttConfig {
     private String clientIdPrefix;
 
     /**
-     * 固定订阅主题（动作）后缀列表，与发布主题一一对应。
+     * 固定订阅主题后缀列表。
      * <p>
-     * 主题规则：/设备类型标识/设备标识/订阅主题
-     * 其中前两段（设备类型标识、设备标识）动态，最后一段订阅主题固定。
-     * 实际订阅时动态生成 /+/+/result 这类通配主题。
-     * 例如：result,image_result
+     * 现场实际主题格式（2026-12-08 抓包确认）：
+     * 上行 /{productKey}/{deviceName}/user/update
+     * 下行 /{productKey}/{deviceName}/user/get
+     * <p>
+     * 前两段（productKey、deviceName）动态，用通配符 + 代替。
+     * 默认只订阅 user/update，即 /+/+/user/update。
      */
-    @Value("${mqtt.sub-topics:result,image_result}")
+    @Value("${mqtt.sub-topics:user/update}")
     private List<String> subTopics;
 
     /**
-     * 固定发布主题（应答）后缀列表，与订阅主题一一对应。
+     * 固定发布主题（应答）后缀列表。
      * <p>
-     * 主题规则：/设备类型标识/设备标识/发布主题
-     * 其中前两段（设备类型标识、设备标识）动态，最后一段发布主题固定。
-     * 例如：result_rsp,image_result_rsp
+     * 本期只做数据接收，不向设备发送任何指令，因此默认为空。
+     * 若将来需要回应答，配置成 user/get 即可。
      */
-    @Value("${mqtt.pub-topics:result_rsp,image_result_rsp}")
+    @Value("${mqtt.pub-topics:}")
     private List<String> pubTopics;
 
     /** 连接超时（秒） */

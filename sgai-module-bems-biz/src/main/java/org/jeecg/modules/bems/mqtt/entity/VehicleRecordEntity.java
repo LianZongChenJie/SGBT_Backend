@@ -14,6 +14,7 @@ import org.jeecg.modules.bems.mqtt.dto.ResultReportDTO;
 import org.jeecgframework.poi.excel.annotation.Excel;
 
 import java.io.Serializable;
+import java.text.SimpleDateFormat;
 import java.util.Date;
 
 /**
@@ -62,10 +63,20 @@ public class VehicleRecordEntity implements Serializable {
     @ApiModelProperty(value = "车牌号码，无牌车为 null 字符串")
     private String plateNum;
 
+    /** 车牌加密状态 */
+    @Excel(name = "车牌加密状态", width = 15)
+    @ApiModelProperty(value = "车牌加密状态：0=未加密，1=加密")
+    private Integer plateEncryptionState;
+
     /** 车牌底色 */
     @Excel(name = "车牌底色", width = 15)
     @ApiModelProperty(value = "车牌底色：未知色/蓝色/黄色/白色/黑色/绿色/黄绿色")
     private String plateColor;
+
+    /** 车牌类型 */
+    @Excel(name = "车牌类型", width = 15)
+    @ApiModelProperty(value = "车牌类型：1普通蓝牌 11新能源小型 12新能源大型 等")
+    private Integer plateType;
 
     /** 是否真牌 */
     @Excel(name = "是否真牌", width = 15)
@@ -99,15 +110,25 @@ public class VehicleRecordEntity implements Serializable {
 
     /** 本地时间 */
     @Excel(name = "本地时间", width = 20)
-    @ApiModelProperty(value = "识别上传时的本地时间")
+    @ApiModelProperty(value = "识别上传时的本地时间，格式 2026/12/08 14:46:50")
     private String localTime;
+
+    /** 设备本地时间解析后的 datetime，用于排序与统计 */
+    @Excel(name = "通行时间", width = 20, format = "yyyy-MM-dd HH:mm:ss")
+    @ApiModelProperty(value = "设备本地时间解析后的 datetime，用于排序与统计")
+    private Date passTime;
 
     /** 出入口类型 */
     @Excel(name = "出入口类型", width = 15, dicCode = "in_out")
     @Dict(dicCode = "in_out")
     @TableField(value = "`inout`")
-    @ApiModelProperty(value = "出入口类型：in=入口，out=出口")
+    @ApiModelProperty(value = "出入口类型：in=入口，out=出口（设备上报原值）")
     private String inout;
+
+    /** 平台判定方向（以设备档案为准） */
+    @Excel(name = "平台判定方向", width = 15)
+    @ApiModelProperty(value = "平台判定方向：in=进场，out=出场，取自 pass_device.direction")
+    private String direction;
 
     @ApiModelProperty(value = "设备类型标识，如 camera / gate / sensor")
     private String deviceType;
@@ -126,6 +147,16 @@ public class VehicleRecordEntity implements Serializable {
     @Excel(name = "关联目标类型", width = 15)
     @ApiModelProperty(value = "关联目标类型：0=未知 1=车头 2=行人 3=摩托车 4=三轮车 5=车尾")
     private Integer assObtType;
+
+    /** 关联目标数量 */
+    @Excel(name = "关联目标数量", width = 15)
+    @ApiModelProperty(value = "关联目标数量")
+    private Integer assObtNum;
+
+    /** 事件类型 */
+    @Excel(name = "事件类型", width = 15)
+    @ApiModelProperty(value = "事件类型：0=正常过车 1=滞留 2=折返 3=压线")
+    private Integer aeType;
 
     /** 全景图路径 */
     @Excel(name = "全景图路径", width = 30)
@@ -165,6 +196,11 @@ public class VehicleRecordEntity implements Serializable {
     @ApiModelProperty(value = "车牌序号，相机启动后从 1 开始计数")
     private Integer plateNumber;
 
+    /** 开闸标志 */
+    @Excel(name = "开闸标志", width = 15)
+    @ApiModelProperty(value = "开闸标志，0=未开闸")
+    private Integer openFlag;
+
     /** 算法识别速度 */
     @Excel(name = "算法识别速度", width = 15)
     @ApiModelProperty(value = "算法识别速度，单位 ms")
@@ -179,6 +215,11 @@ public class VehicleRecordEntity implements Serializable {
     @Excel(name = "相机SN", width = 20)
     @ApiModelProperty(value = "相机 SN 码")
     private String sn;
+
+    /** MQTT deviceName */
+    @Excel(name = "设备标识", width = 20)
+    @ApiModelProperty(value = "MQTT deviceName，如 041091cbc8bef38d")
+    private String deviceName;
 
     /** 车位编号 */
     @Excel(name = "车位编号", width = 15)
@@ -223,7 +264,9 @@ public class VehicleRecordEntity implements Serializable {
         // 结果类型与车辆信息
         e.setType(dto.getType());
         e.setPlateNum(dto.getPlateNum());
+        e.setPlateEncryptionState(dto.getPlateEncryptionState());
         e.setPlateColor(dto.getPlateColor());
+        e.setPlateType(dto.getPlateType());
         e.setPlateVal(dto.getPlateVal());
         e.setConfidence(dto.getConfidence());
         e.setCarLogo(dto.getCarLogo());
@@ -233,6 +276,7 @@ public class VehicleRecordEntity implements Serializable {
         // 时间与出入口
         e.setUtcTs(dto.getUtcTs());
         e.setLocalTime(dto.getLocalTime());
+        e.setPassTime(parseLocalTime(dto.getLocalTime(), dto.getUtcTs()));
         e.setInout(dto.getInout());
 
         // 白名单与触发
@@ -252,9 +296,13 @@ public class VehicleRecordEntity implements Serializable {
 
         // 其它业务字段
         e.setPlateNumber(dto.getPlateNumber());
+        e.setOpenFlag(dto.getOpenFlag());
+        e.setAssObtNum(dto.getAssObtNum());
+        e.setAeType(dto.getAeType());
         e.setSpeed(dto.getSpeed());
         e.setPerHour(dto.getPerHour());
         e.setSn(dto.getSn());
+        e.setDeviceName(dto.getDeviceName());
         e.setParkingSpaceNum(dto.getParkingSpaceNum());
 
         // 图片是否已上传：只要携带任一内联图片即视为已上传
@@ -265,5 +313,27 @@ public class VehicleRecordEntity implements Serializable {
         e.setCreateTime(new Date());
         e.setUpdateTime(new Date());
         return e;
+    }
+
+    /**
+     * 解析设备本地时间（现场格式 2026/12/08 14:46:50），解析失败时回退到 utc_ts
+     */
+    public static Date parseLocalTime(String localTime, Long utcTs) {
+        if (localTime != null && !localTime.trim().isEmpty()) {
+            String[] patterns = {"yyyy/MM/dd HH:mm:ss", "yyyy-MM-dd HH:mm:ss"};
+            for (String pattern : patterns) {
+                try {
+                    SimpleDateFormat sdf = new SimpleDateFormat(pattern);
+                    sdf.setLenient(false);
+                    return sdf.parse(localTime.trim());
+                } catch (Exception ignored) {
+                    // 换下一种格式
+                }
+            }
+        }
+        if (utcTs != null && utcTs > 0) {
+            return new Date(utcTs * 1000L);
+        }
+        return null;
     }
 }

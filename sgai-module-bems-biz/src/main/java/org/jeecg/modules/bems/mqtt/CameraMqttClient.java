@@ -81,7 +81,12 @@ public class CameraMqttClient {
                     return;
                 }
 
-                log.info("收到消息 topic={}, payload={}", topic, payload);
+                // 心跳 5 秒一条，不刷 info 日志
+                if (payload.contains("\"mqtt_herat\"") || payload.contains("\"mqtt_heart\"")) {
+                    log.debug("心跳 topic={}", topic);
+                    return;
+                }
+                log.info("收到消息 topic={}", topic);
                 try {
                     HandleResult result = router.route(topic, payload);
 

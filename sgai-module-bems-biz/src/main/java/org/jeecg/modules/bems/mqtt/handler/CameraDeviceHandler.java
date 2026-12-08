@@ -1,141 +1,125 @@
 package org.jeecg.modules.bems.mqtt.handler;
 
 import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.jeecg.modules.bems.mqtt.dto.ImageResultDTO;
 import org.jeecg.modules.bems.mqtt.dto.ResultReportDTO;
 import org.jeecg.modules.bems.mqtt.entity.CameraMessageLogEntity;
+import org.jeecg.modules.bems.mqtt.entity.PassDeviceEntity;
 import org.jeecg.modules.bems.mqtt.entity.VehicleRecordEntity;
-import org.jeecg.modules.bems.mqtt.enums.CmdEnum;
-import org.jeecg.modules.bems.mqtt.enums.RspStatusEnum;
 import org.jeecg.modules.bems.mqtt.service.CameraMessageLogService;
+import org.jeecg.modules.bems.mqtt.service.PassDeviceService;
 import org.jeecg.modules.bems.mqtt.service.VehicleRecordService;
 import org.jeecg.modules.bems.mqtt.vo.HandleResult;
-import org.jeecg.modules.bems.mqtt.vo.ResultRspVO;
 import org.springframework.stereotype.Component;
 
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+
 /**
- * 设备消息处理器
+ * 车牌相机消息处理器
+ * <p>
+ * 处理 cmd = result（识别结果）与 image_result（图片单独上传）。
+ * 方向以 pass_device 档案为准，不依赖报文里的 inout。
  */
 @Slf4j
 @Component
-public class CameraDeviceHandler implements DeviceMessageHandler {
+public class CameraDeviceHandler implements CmdHandler {
 
     private final VehicleRecordService vehicleRecordService;
     private final CameraMessageLogService cameraMessageLogService;
+    private final PassDeviceService passDeviceService;
 
     public CameraDeviceHandler(VehicleRecordService vehicleRecordService,
-                               CameraMessageLogService cameraMessageLogService) {
+                               CameraMessageLogService cameraMessageLogService,
+                               PassDeviceService passDeviceService) {
         this.vehicleRecordService = vehicleRecordService;
         this.cameraMessageLogService = cameraMessageLogService;
+        this.passDeviceService = passDeviceService;
     }
 
     @Override
-    public String supportDeviceType() {
-        return "camera";
+    public Set<String> supportCmds() {
+        return new HashSet<>(Arrays.asList("result", "image_result"));
     }
 
     @Override
     public HandleResult handle(String topic, String payload,
-                               String deviceType, String deviceId, String action) {
-        // 应答类消息不再回应答
-        if (action != null && action.endsWith("_rsp")) {
-            log.debug("忽略应答类消息 action={}", action);
-            return HandleResult.of(null, deviceType, deviceId, action);
+                               String productKey, String deviceName, JSONObject json) {
+        String cmd = json.getString("cmd");
+        if ("image_result".equals(cmd)) {
+            return handleImageResult(topic, payload, deviceName, json);
         }
-
-        CmdEnum cmdEnum = CmdEnum.of(action);
-        if (cmdEnum == null) {
-            log.warn("camera 不支持的 action: {}", action);
-            return HandleResult.of(ResultRspVO.fail("", "unsupported_action"),
-                    deviceType, deviceId, action);
-        }
-
-        switch (cmdEnum) {
-            case RESULT:
-                return handleResult(topic, payload, deviceType, deviceId, action);
-            case IMAGE_RESULT:
-                return handleImageResult(topic, payload, deviceType, deviceId, action);
-            default:
-                return HandleResult.of(ResultRspVO.fail("", "unsupported_action"),
-                        deviceType, deviceId, action);
-        }
+        return handleResult(topic, payload, deviceName, json);
     }
 
     private HandleResult handleResult(String topic, String payload,
-                                      String deviceType, String deviceId, String action) {
+                                      String deviceName, JSONObject json) {
         ResultReportDTO dto;
         try {
             dto = JSON.parseObject(payload, ResultReportDTO.class);
         } catch (Exception e) {
-            log.error("ResultReportDTO解析失败", e);
-            saveLog(topic, payload, "", null, RspStatusEnum.PARAM_ERROR.getCode());
-            return HandleResult.of(ResultRspVO.fail("", RspStatusEnum.PARAM_ERROR.getCode()),
-                    deviceType, deviceId, action);
+            log.error("ResultReportDTO 解析失败", e);
+            saveLog(topic, payload, "", null, "param_error");
+            return null;
         }
 
         String msgId = dto.getMsgId();
-        String sn = firstNonBlank(deviceId, dto.getSn());
-
-
-        log.info("收到结果上报: msgId={}, type={}, plateNum={}, sn={}, 是否带图片={}",
-                msgId, dto.getType(), dto.getPlateNum(), sn, hasInlineImage(dto));
+        String sn = firstNonBlank(dto.getSn(), deviceName);
 
         try {
-            // 完整转换：图片字段、imageUploaded 均在 fromDTO 内处理
             VehicleRecordEntity entity = VehicleRecordEntity.fromDTO(dto);
-            entity.setCmd(CmdEnum.RESULT.getCode());
-            entity.setDeviceType(deviceType);
-            if (sn != null) {
-                entity.setSn(sn);
-            }
+            entity.setCmd("result");
+            entity.setDeviceType("camera");
+            entity.setSn(sn);
+            entity.setDeviceName(deviceName);
 
-            if (Boolean.TRUE.equals(entity.getImageUploaded())) {
-                log.info("一起上传模式：full_pic_len={}, plate_pic_len={}",
-                        dto.getFullPicLen(), dto.getPlatePicLen());
+            // 方向以设备档案为准，档案缺失时回退到报文 inout
+            PassDeviceEntity device = passDeviceService.getBySn(sn);
+            if (device != null && device.getDirection() != null && !device.getDirection().trim().isEmpty()) {
+                entity.setDirection(device.getDirection().trim());
             } else {
-                log.info("分开上传模式：full_pic_path={}, plate_pic_path={}",
-                        dto.getFullPicPath(), dto.getPlatePicPath());
+                entity.setDirection(dto.getInout());
+                log.warn("设备档案缺失或方向未配置，sn={}，方向回退为报文 inout={}", sn, dto.getInout());
             }
 
             vehicleRecordService.saveOrUpdateByMsgId(entity);
-            saveLog(topic, payload, msgId, entity.getId(), RspStatusEnum.OK.getCode());
+            saveLog(topic, payload, msgId, entity.getId(), "ok");
 
-            return HandleResult.of(ResultRspVO.ok(msgId), deviceType, sn, action);
+            log.info("车辆识别落库 id={}, sn={}, plate={}, 方向={}(报文={}), 时间={}",
+                    entity.getId(), sn, entity.getPlateNum(),
+                    entity.getDirection(), dto.getInout(), entity.getLocalTime());
+            return null;
         } catch (Exception e) {
-            log.error("处理结果上报失败 msgId={}", msgId, e);
-            saveLog(topic, payload, msgId, null, RspStatusEnum.SERVER_ERROR.getCode());
-            return HandleResult.of(ResultRspVO.fail(msgId, RspStatusEnum.SERVER_ERROR.getCode()),
-                    deviceType, sn, action);
+            log.error("处理识别结果失败 msgId={}", msgId, e);
+            saveLog(topic, payload, msgId, null, "server_error");
+            return null;
         }
     }
 
     private HandleResult handleImageResult(String topic, String payload,
-                                           String deviceType, String deviceId, String action) {
+                                           String deviceName, JSONObject json) {
         ImageResultDTO dto;
         try {
             dto = JSON.parseObject(payload, ImageResultDTO.class);
         } catch (Exception e) {
-            log.error("ImageResultDTO解析失败", e);
-            saveLog(topic, payload, "", null, RspStatusEnum.PARAM_ERROR.getCode());
-            return HandleResult.of(ResultRspVO.fail("", RspStatusEnum.PARAM_ERROR.getCode()),
-                    deviceType, deviceId, action);
+            log.error("ImageResultDTO 解析失败", e);
+            saveLog(topic, payload, "", null, "param_error");
+            return null;
         }
 
         String msgId = dto.getMsgId();
-        log.info("收到图片消息: msgId={}, utcTs={}, fullPicLen={}, platePicLen={}",
-                msgId, dto.getUtcTs(), dto.getFullPicLen(), dto.getPlatePicLen());
-
         try {
             VehicleRecordEntity record = vehicleRecordService.findLatestByUtcTs(dto.getUtcTs());
             if (record == null) {
-                log.warn("未找到匹配的 result 记录，utcTs={}，无法确定 sn，不回应答", dto.getUtcTs());
+                log.warn("未找到匹配的 result 记录，utcTs={}", dto.getUtcTs());
                 saveLog(topic, payload, msgId, null, "no_match_record");
-                return HandleResult.of(ResultRspVO.fail(msgId, "no_match_record"),
-                        deviceType, deviceId, action);
+                return null;
             }
 
-            record.setCmd(CmdEnum.IMAGE_RESULT.getCode());
+            record.setCmd("image_result");
             record.setFullPic(dto.getFullPic());
             record.setPlatePic(dto.getPlatePic());
             record.setFullPicLen(dto.getFullPicLen());
@@ -144,24 +128,14 @@ public class CameraDeviceHandler implements DeviceMessageHandler {
             record.setImageMsgId(msgId);
             vehicleRecordService.updateById(record);
 
-            // 优先用 topic 里的 deviceId，否则用关联记录里的 sn
-            String sn = firstNonBlank(deviceId, record.getSn());
-            log.info("图片已关联到记录 id={}, plateNum={}, sn={}",
-                    record.getId(), record.getPlateNum(), sn);
-
-            saveLog(topic, payload, msgId, record.getId(), RspStatusEnum.OK.getCode());
-            return HandleResult.of(ResultRspVO.ok(msgId), deviceType, sn, action);
+            log.info("图片已关联 id={}, plate={}", record.getId(), record.getPlateNum());
+            saveLog(topic, payload, msgId, record.getId(), "ok");
+            return null;
         } catch (Exception e) {
             log.error("处理图片消息失败 msgId={}", msgId, e);
-            saveLog(topic, payload, msgId, null, RspStatusEnum.SERVER_ERROR.getCode());
-            return HandleResult.of(ResultRspVO.fail(msgId, RspStatusEnum.SERVER_ERROR.getCode()),
-                    deviceType, deviceId, action);
+            saveLog(topic, payload, msgId, null, "server_error");
+            return null;
         }
-    }
-
-    private boolean hasInlineImage(ResultReportDTO dto) {
-        return (dto.getFullPic() != null && !dto.getFullPic().isEmpty())
-                || (dto.getPlatePic() != null && !dto.getPlatePic().isEmpty());
     }
 
     private void saveLog(String topic, String payload, String msgId, Long recordId, String status) {
@@ -180,7 +154,9 @@ public class CameraDeviceHandler implements DeviceMessageHandler {
     }
 
     private String firstNonBlank(String... values) {
-        if (values == null) return null;
+        if (values == null) {
+            return null;
+        }
         for (String v : values) {
             if (v != null && !v.trim().isEmpty()) {
                 return v.trim();
