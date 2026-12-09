@@ -55,6 +55,15 @@ public class MqttConfig {
     @Value("${mqtt.pub-topics:}")
     private List<String> pubTopics;
 
+    /**
+     * 应答发布主题后缀，默认 user/get。
+     * <p>
+     * 实际发布到 /{productKey}/{deviceName}/user/get，与设备订阅的下行主题一致。
+     * 设备上报 result 后，平台按此主题回 {cmd:"result_rsp", status:"ok"}。
+     */
+    @Value("${mqtt.rsp-topic:user/get}")
+    private String rspTopic;
+
     /** 连接超时（秒） */
     @Value("${mqtt.connection-timeout:10}")
     private int connectionTimeout;

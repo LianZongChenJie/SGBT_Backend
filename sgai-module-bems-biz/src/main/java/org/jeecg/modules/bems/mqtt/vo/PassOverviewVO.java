@@ -17,7 +17,7 @@ public class PassOverviewVO {
     @ApiModelProperty(value = "今日出场车辆数（按车牌去重）")
     private Integer todayOutCount = 0;
 
-    @ApiModelProperty(value = "当前在场车辆数：每辆车最后一条记录为进场的数量")
+    @ApiModelProperty(value = "当前在场车辆数：今日进场次数大于出场次数的车牌数量")
     private Integer currentInCount = 0;
 
     @ApiModelProperty(value = "昨日同期进场车辆数")

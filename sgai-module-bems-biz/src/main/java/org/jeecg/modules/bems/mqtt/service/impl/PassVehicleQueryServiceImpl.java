@@ -86,7 +86,8 @@ public class PassVehicleQueryServiceImpl implements PassVehicleQueryService {
         Integer todayIn = nvl(vehicleRecordMapper.countDistinctPlateByDirection("in", todayStart, tomorrowStart));
         Integer todayOut = nvl(vehicleRecordMapper.countDistinctPlateByDirection("out", todayStart, tomorrowStart));
         Integer todayTotal = nvl(vehicleRecordMapper.countByTimeRange(todayStart, tomorrowStart));
-        Integer currentIn = nvl(vehicleRecordMapper.countCurrentIn());
+        // 当前在场改为今日口径：今日进场次数 > 出场次数的车牌数
+        Integer currentIn = nvl(vehicleRecordMapper.countInSceneBetween(todayStart, tomorrowStart));
 
         // 昨日同期：昨天 00:00 到 昨天此刻
         LocalDate yesterday = today.minusDays(1);

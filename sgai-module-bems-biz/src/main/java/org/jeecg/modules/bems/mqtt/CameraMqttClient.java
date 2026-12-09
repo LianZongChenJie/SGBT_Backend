@@ -157,23 +157,17 @@ public class CameraMqttClient {
      */
     private String buildRspTopic(HandleResult result) {
         if (!result.hasRouteInfo()) {
-            log.warn("发布主题需要设备信息（设备类型标识/设备标识），但路由信息缺失");
+            log.warn("发布主题需要设备信息（productKey/deviceName），但路由信息缺失");
             return null;
         }
 
-        String subAction = result.getAction();
-        if (isBlank(subAction)) {
-            log.warn("缺少订阅主题（动作），无法确定发布主题");
+        String rspSuffix = mqttConfig.getRspTopic();
+        if (rspSuffix == null || rspSuffix.trim().isEmpty()) {
+            log.warn("未配置应答主题 mqtt.rsp-topic，跳过应答");
             return null;
         }
 
-        String pubTopic = mqttConfig.resolvePubTopic(subAction);
-        if (pubTopic == null) {
-            log.warn("未配置订阅主题 [{}] 对应的发布主题", subAction);
-            return null;
-        }
-
-        return "/" + result.getDeviceType() + "/" + result.getDeviceId() + "/" + pubTopic;
+        return "/" + result.getDeviceType() + "/" + result.getDeviceId() + "/" + rspSuffix.trim();
     }
 
     private boolean isBlank(String s) {

@@ -12,6 +12,7 @@ import org.jeecg.modules.bems.mqtt.service.CameraMessageLogService;
 import org.jeecg.modules.bems.mqtt.service.PassDeviceService;
 import org.jeecg.modules.bems.mqtt.service.VehicleRecordService;
 import org.jeecg.modules.bems.mqtt.vo.HandleResult;
+import org.jeecg.modules.bems.mqtt.vo.ResultRspVO;
 import org.springframework.stereotype.Component;
 
 import java.util.Arrays;
@@ -50,20 +51,20 @@ public class CameraDeviceHandler implements CmdHandler {
                                String productKey, String deviceName, JSONObject json) {
         String cmd = json.getString("cmd");
         if ("image_result".equals(cmd)) {
-            return handleImageResult(topic, payload, deviceName, json);
+            return handleImageResult(topic, payload, productKey, deviceName, json);
         }
-        return handleResult(topic, payload, deviceName, json);
+        return handleResult(topic, payload, productKey, deviceName, json);
     }
 
     private HandleResult handleResult(String topic, String payload,
-                                      String deviceName, JSONObject json) {
+                                      String productKey, String deviceName, JSONObject json) {
         ResultReportDTO dto;
         try {
             dto = JSON.parseObject(payload, ResultReportDTO.class);
         } catch (Exception e) {
             log.error("ResultReportDTO 解析失败", e);
             saveLog(topic, payload, "", null, "param_error");
-            return null;
+            return HandleResult.of(ResultRspVO.fail("", "param_error"), productKey, deviceName, "result");
         }
 
         String msgId = dto.getMsgId();
@@ -91,23 +92,23 @@ public class CameraDeviceHandler implements CmdHandler {
             log.info("车辆识别落库 id={}, sn={}, plate={}, 方向={}(报文={}), 时间={}",
                     entity.getId(), sn, entity.getPlateNum(),
                     entity.getDirection(), dto.getInout(), entity.getLocalTime());
-            return null;
+            return HandleResult.of(ResultRspVO.ok(msgId), productKey, deviceName, "result");
         } catch (Exception e) {
             log.error("处理识别结果失败 msgId={}", msgId, e);
             saveLog(topic, payload, msgId, null, "server_error");
-            return null;
+            return HandleResult.of(ResultRspVO.fail(msgId, "server_error"), productKey, deviceName, "result");
         }
     }
 
     private HandleResult handleImageResult(String topic, String payload,
-                                           String deviceName, JSONObject json) {
+                                           String productKey, String deviceName, JSONObject json) {
         ImageResultDTO dto;
         try {
             dto = JSON.parseObject(payload, ImageResultDTO.class);
         } catch (Exception e) {
             log.error("ImageResultDTO 解析失败", e);
             saveLog(topic, payload, "", null, "param_error");
-            return null;
+            return HandleResult.of(ResultRspVO.fail("", "param_error"), productKey, deviceName, "image_result");
         }
 
         String msgId = dto.getMsgId();
@@ -116,7 +117,7 @@ public class CameraDeviceHandler implements CmdHandler {
             if (record == null) {
                 log.warn("未找到匹配的 result 记录，utcTs={}", dto.getUtcTs());
                 saveLog(topic, payload, msgId, null, "no_match_record");
-                return null;
+                return HandleResult.of(ResultRspVO.fail(msgId, "no_match_record"), productKey, deviceName, "image_result");
             }
 
             record.setCmd("image_result");
@@ -130,11 +131,11 @@ public class CameraDeviceHandler implements CmdHandler {
 
             log.info("图片已关联 id={}, plate={}", record.getId(), record.getPlateNum());
             saveLog(topic, payload, msgId, record.getId(), "ok");
-            return null;
+            return HandleResult.of(ResultRspVO.ok(msgId), productKey, deviceName, "image_result");
         } catch (Exception e) {
             log.error("处理图片消息失败 msgId={}", msgId, e);
             saveLog(topic, payload, msgId, null, "server_error");
-            return null;
+            return HandleResult.of(ResultRspVO.fail(msgId, "server_error"), productKey, deviceName, "image_result");
         }
     }
 
