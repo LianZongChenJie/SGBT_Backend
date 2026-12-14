@@ -62,12 +62,19 @@ public class ReturnAirCo2TrendServiceImpl implements IReturnAirCo2TrendService {
         }
         normalizeTimeRange(query);
 
-        // 1. 按 deviceId + attributeName 定位属性
+        // 1. 按 deviceId + 名称定位属性：前端传的可能是别名，先按别名查，查不到再按原始属性名兜底
         List<DeviceAttribute> attributes = deviceAttributeService.list(
                 new LambdaQueryWrapper<DeviceAttribute>()
                         .in(DeviceAttribute::getDeviceId, query.getDeviceIds())
-                        .eq(DeviceAttribute::getAttributeName, query.getAttributeName())
+                        .eq(DeviceAttribute::getAliasName, query.getAttributeName())
         );
+        if (CollectionUtil.isEmpty(attributes)) {
+            attributes = deviceAttributeService.list(
+                    new LambdaQueryWrapper<DeviceAttribute>()
+                            .in(DeviceAttribute::getDeviceId, query.getDeviceIds())
+                            .eq(DeviceAttribute::getAttributeName, query.getAttributeName())
+            );
+        }
         if (CollectionUtil.isEmpty(attributes)) {
             log.warn("[属性趋势] 未在 device_attribute 找到匹配属性：deviceIds={}, attributeName={}",
                     query.getDeviceIds(), query.getAttributeName());

@@ -11,6 +11,7 @@ import org.jeecg.modules.bems.mqtt.service.CameraMessageLogService;
 import org.jeecg.modules.bems.mqtt.vo.HandleResult;
 import org.jeecg.modules.bems.mqtt.vo.ResultRspVO;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.PostConstruct;
@@ -19,8 +20,16 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 
+/**
+ * 摄像头/车辆 MQTT 客户端。
+ * <p>
+ * 启动开关 {@code mqtt.enabled}：默认 true（生产、现场行为不变）；
+ * 本地联调时加 {@code --mqtt.enabled=false} 可彻底不连 broker
+ * （该 bean 在 {@code @PostConstruct} 里直接 connect，连不上会中断启动）。
+ */
 @Slf4j
 @Component
+@ConditionalOnProperty(name = "mqtt.enabled", havingValue = "true", matchIfMissing = true)
 public class CameraMqttClient {
 
     private final MqttConfig mqttConfig;

@@ -15,6 +15,16 @@ public interface IDeviceAttributeService extends IService<DeviceAttribute> {
 
     IPage<DeviceAttribute> queryPage(DeviceAttribute params);
 
+    /**
+     * 只更新显示别名（alias_name），不改 attribute_name。
+     * 别名留空时回落为原始属性名。
+     *
+     * @param id        属性id
+     * @param aliasName 新别名
+     * @return 是否成功
+     */
+    boolean updateAlias(Long id, String aliasName);
+
     List<DeviceAttributeDataVo> listByDeviceId(Long deviceId);
 
     List<DeviceAttribute> getByDeviceId(Long deviceId);

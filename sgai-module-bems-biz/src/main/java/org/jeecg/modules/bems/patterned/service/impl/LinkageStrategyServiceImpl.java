@@ -270,7 +270,7 @@ public class LinkageStrategyServiceImpl extends ServiceImpl<LinkageStrategyMappe
         // 设置点位信息
         Map<Long,String> deviceAttributeNameMap = deviceAttributeService.findByIds(entity.getRearPointList().stream().map(RearPoint::getPointId).toList())
                 .stream()
-                        .collect(Collectors.toMap(DeviceAttribute::getId,DeviceAttribute::getAttributeName));
+                        .collect(Collectors.toMap(DeviceAttribute::getId,DeviceAttribute::displayName));
         for(RearPoint rearPoint : entity.getRearPointList()){
             rearPoint.setPointName(deviceAttributeNameMap.get(rearPoint.getPointId()));
         }

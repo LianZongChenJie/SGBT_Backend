@@ -150,7 +150,7 @@ public class AlarmRecordServiceImpl extends ServiceImpl<AlarmRecordMapper, Alarm
         }
         DeviceAttribute attribute = deviceAttributeService.getById(pointId);
         for (AlarmRulePoint alarmRulePoint : alarmRulePoints) {
-            alarmRulePoint.setPointName(attribute.getAttributeName());
+            alarmRulePoint.setPointName(attribute.displayName());
         }
         detection(deviceId, alarmRulePoints, AlarmRules.POINT_TYPE_INSTANT, value);
     }

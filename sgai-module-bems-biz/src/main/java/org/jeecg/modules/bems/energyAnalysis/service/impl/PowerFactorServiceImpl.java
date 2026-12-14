@@ -121,7 +121,8 @@ public class PowerFactorServiceImpl implements IPowerFactorService {
             PfPoint point = new PfPoint();
             point.attributeId = attribute.getId();
             point.deviceId = attribute.getDeviceId();
-            point.pointName = attribute.getAttributeName();
+            point.pointName = attribute.displayName();
+            // 分相判断必须用原始属性名（按 "A相/B相/C相" 关键字识别），不能用别名
             point.phase = phaseOf(attribute.getAttributeName());
             point.value = value;
             point.gatherTime = attribute.getGatherTime();

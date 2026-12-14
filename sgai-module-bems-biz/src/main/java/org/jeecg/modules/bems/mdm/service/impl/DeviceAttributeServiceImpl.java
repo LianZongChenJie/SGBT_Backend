@@ -55,17 +55,59 @@ public class DeviceAttributeServiceImpl extends ServiceImpl<DeviceAttributeMappe
         if(count(new LambdaQueryWrapper<DeviceAttribute>().eq(DeviceAttribute::getDeviceId, entity.getDeviceId()).eq(DeviceAttribute::getAttributeName, entity.getAttributeName())) > 0){
             throw new RuntimeException("已存在相同名称的属性");
         }
+        // 别名未指定时默认与属性名一致，保证页面展示不为空
+        if (StringUtils.isBlank(entity.getAliasName())) {
+            entity.setAliasName(entity.getAttributeName());
+        }
         return super.save(entity);
     }
 
     @Override
     public boolean updateById(DeviceAttribute entity){
+        // 入参不带 deviceId，原实现先 setDeviceId(null) 再拿它做 eq 条件，
+        // SQL 退化成 device_id = NULL 恒不成立，重名校验实际从未生效。这里先按 id 反查真实 deviceId。
+        Long deviceId = entity.getDeviceId();
+        if (deviceId == null && entity.getId() != null) {
+            DeviceAttribute exist = getById(entity.getId());
+            deviceId = exist == null ? null : exist.getDeviceId();
+        }
+        // 禁止通过编辑修改挂载设备
         entity.setDeviceId(null);
         // 校验名称是否重复
-        if(count(new LambdaQueryWrapper<DeviceAttribute>().eq(DeviceAttribute::getDeviceId, entity.getDeviceId()).eq(DeviceAttribute::getAttributeName, entity.getAttributeName()).ne(DeviceAttribute::getId, entity.getId())) > 0){
+        if (entity.getId() != null
+                && StringUtils.isNotBlank(entity.getAttributeName())
+                && deviceId != null
+                && count(new LambdaQueryWrapper<DeviceAttribute>()
+                        .eq(DeviceAttribute::getDeviceId, deviceId)
+                        .eq(DeviceAttribute::getAttributeName, entity.getAttributeName())
+                        .ne(DeviceAttribute::getId, entity.getId())) > 0) {
             throw new RuntimeException("已存在相同名称的属性");
         }
         return super.updateById(entity);
+    }
+
+    /**
+     * 只更新显示别名，不触碰 attribute_name，避免影响按属性名做的业务判断。
+     * 别名留空时回落为原始属性名。
+     */
+    @Override
+    public boolean updateAlias(Long id, String aliasName) {
+        if (id == null) {
+            throw new RuntimeException("属性id不能为空");
+        }
+        DeviceAttribute exist = getById(id);
+        if (exist == null) {
+            throw new RuntimeException("设备属性不存在");
+        }
+        String alias = StringUtils.isBlank(aliasName) ? exist.getAttributeName() : aliasName.trim();
+        if (alias != null && alias.length() > 255) {
+            throw new RuntimeException("别名长度不能超过255个字符");
+        }
+        DeviceAttribute update = new DeviceAttribute();
+        update.setId(id);
+        update.setAliasName(alias);
+        // 走 super，避免触发上面按 attributeName 的重名校验
+        return super.updateById(update);
     }
 
     @Override
@@ -73,7 +115,10 @@ public class DeviceAttributeServiceImpl extends ServiceImpl<DeviceAttributeMappe
         IPage<DeviceAttribute> page = new Page<>(params.getPageNo(),params.getPageSize());
         page = page(page,new LambdaQueryWrapper<DeviceAttribute>()
                 .eq(DeviceAttribute::getDeviceId, params.getDeviceId())
-                .like(StringUtils.isNotEmpty(params.getAttributeName()), DeviceAttribute::getAttributeName, params.getAttributeName())
+                // 页面展示的是别名，搜索要同时命中属性名和别名
+                .and(StringUtils.isNotEmpty(params.getAttributeName()), w -> w
+                        .like(DeviceAttribute::getAttributeName, params.getAttributeName())
+                        .or().like(DeviceAttribute::getAliasName, params.getAttributeName()))
                 .like(StringUtils.isNotEmpty(params.getAttributeCode()), DeviceAttribute::getAttributeCode, params.getAttributeCode())
                 .orderByDesc(DeviceAttribute::getSort));
         List<DeviceAttribute> records = page.getRecords();
@@ -133,7 +178,7 @@ public class DeviceAttributeServiceImpl extends ServiceImpl<DeviceAttributeMappe
             return Collections.emptyList();
         }
         List<DeviceAttribute> list = list(new LambdaQueryWrapper<DeviceAttribute>().eq(DeviceAttribute::getDeviceId, deviceId).orderByAsc(DeviceAttribute::getSort));
-        return list.stream().map(item -> DeviceAttributeDataVo.build(deviceId, item.getId(), item.getAttributeName(), item.getAttributeCode(), item.getValue())).collect(Collectors.toList());
+        return list.stream().map(item -> DeviceAttributeDataVo.build(deviceId, item.getId(), item.displayName(), item.getAttributeCode(), item.getValue())).collect(Collectors.toList());
     }
 
     @Override

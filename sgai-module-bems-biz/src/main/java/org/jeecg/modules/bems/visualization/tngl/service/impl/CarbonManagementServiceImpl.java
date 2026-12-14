@@ -150,10 +150,10 @@ public class CarbonManagementServiceImpl implements CarbonManagementService {
         if (CollectionUtils.isEmpty(attrs)) {
             return Collections.emptyList();
         }
-        // attributeId -> attributeName
+        // attributeId -> 展示名（别名优先，未配置别名时回落 attribute_name）
         Map<Long, String> attrNameMap = attrs.stream()
                 .filter(a -> a.getId() != null && a.getAttributeName() != null)
-                .collect(Collectors.toMap(DeviceAttribute::getId, DeviceAttribute::getAttributeName, (a, b) -> a));
+                .collect(Collectors.toMap(DeviceAttribute::getId, DeviceAttribute::displayName, (a, b) -> a));
 
         List<Long> attrIds = new ArrayList<>(attrNameMap.keySet());
         if (attrIds.isEmpty()) {

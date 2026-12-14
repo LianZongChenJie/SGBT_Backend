@@ -45,8 +45,16 @@ public class DeviceAttribute extends BaseEntity {
 
     /**
      * 属性名
+     * <p>业务判断依据（功率因数分相、变损点位匹配、碳排口径等均按此字段的关键字识别），
+     * 不允许随意修改；页面展示请统一用 {@link #displayName()}。</p>
      */
     private String attributeName;
+
+    /**
+     * 显示别名
+     * <p>仅用于页面/大屏展示，改名只改这一列，不影响任何按 attribute_name 做的业务判断。</p>
+     */
+    private String aliasName;
 
     /**
      * 属性编码
@@ -111,6 +119,15 @@ public class DeviceAttribute extends BaseEntity {
      * 属性值配置
      */
     private String valueConfig;
+
+    /**
+     * 展示用名称：优先取别名，别名未配置时回落原始属性名。
+     * <p>所有对外的名称展示（列表、报警记录、报警内容、大屏标签）都应走这里，
+     * 而业务判断（按名字 contains / eq 识别点位）必须继续用 {@link #getAttributeName()}。</p>
+     */
+    public String displayName() {
+        return StringUtils.isNotBlank(aliasName) ? aliasName : attributeName;
+    }
 
     public static DeviceAttribute convert(DeviceModelAttribute data){
         DeviceAttribute res = new DeviceAttribute();

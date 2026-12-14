@@ -429,8 +429,8 @@ public class SmartCockpitServiceImpl implements SmartCockpitService {
         // 同一个device 有两个电表 分别是表1，表2
         String deviceAttributeKey = "组合有功总电能";
         List<DeviceAttribute> deviceAttributes = deviceAttributeMapper.selectList(new QueryWrapper<DeviceAttribute>().like("attribute_name", deviceAttributeKey));
-        // 根据id和名称构建Map
-        Map<Long, String> deviceAttributeNameMap = deviceAttributes.stream().collect(Collectors.toMap(DeviceAttribute::getId, DeviceAttribute::getAttributeName));
+        // 根据id和展示名构建Map（别名优先，未配置别名回落 attribute_name；上面的 like 查询仍按原名匹配）
+        Map<Long, String> deviceAttributeNameMap = deviceAttributes.stream().collect(Collectors.toMap(DeviceAttribute::getId, DeviceAttribute::displayName));
         // 获取属性id
         List<Long> deviceAttributeIds = deviceAttributes.stream().map(DeviceAttribute::getId).collect(Collectors.toList());
         // 获取设备id

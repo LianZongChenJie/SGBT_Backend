@@ -58,6 +58,17 @@ public class DeviceAttributeController {
         return Result.ok();
     }
 
+    @ApiOperation(value = "修改显示别名", notes = "只更新 alias_name，不影响 attribute_name（业务判断仍按原名）")
+    @AutoLog(value = "设备属性-修改别名")
+    @PostMapping("/updateAlias")
+    public Result<String> updateAlias(@RequestBody DeviceAttribute params){
+        if (params == null || params.getId() == null) {
+            return Result.error("属性id不能为空");
+        }
+        service.updateAlias(params.getId(), params.getAliasName());
+        return Result.OK("修改成功！");
+    }
+
     @ApiOperation(value = "删除", notes = "删除")
     @AutoLog(value = "设备属性-删除")
     //@RequiresPermission("bems:deviceAttribute:delete")

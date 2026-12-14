@@ -190,11 +190,11 @@ public class FireAlarmServiceImpl implements IFireAlarmService {
             record.setDeviceName(device == null ? null : device.getDeviceName());
             record.setDeviceCategoryId(device == null ? null : device.getCategoryId());
             record.setPointId(attr.getId());
-            record.setPointName(attr.getAttributeName());
+            record.setPointName(attr.displayName());
             record.setValue(ecm);
             record.setAlarmTime(alarmTime);
             record.setAlarmStatus(AlarmRecord.ALARM_STATUS_UNTREATED);
-            record.setAlarmContent(buildAlarmContent(attr.getAttributeName(), ecm,
+            record.setAlarmContent(buildAlarmContent(attr.displayName(), ecm,
                     sjMap.get(tm), sjyMap.get(tm), sblxMap.get(tm)));
             // 告警类别 / 等级（属性异常报警 / 紧急）
             if (alarmCategory != null) {
